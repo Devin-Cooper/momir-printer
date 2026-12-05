@@ -1,8 +1,18 @@
 from PIL import Image
-from momir.thermal_renderer import render_card
+from momir.thermal_renderer import _load_font, render_card
 
 
 class TestRenderCard:
+
+    def test_default_font_fallback_respects_requested_size(self, monkeypatch):
+        monkeypatch.setattr("momir.thermal_renderer._find_font", lambda bold=False: None)
+
+        small_font = _load_font(12)
+        large_font = _load_font(36)
+        small_width = small_font.getbbox("MW")[2]
+        large_width = large_font.getbbox("MW")[2]
+
+        assert large_width >= small_width * 2.5
 
     def test_output_is_576_wide(self, sample_creature):
         img = render_card(sample_creature)
@@ -30,6 +40,20 @@ class TestRenderCard:
         creature["manaCost"] = ""
         img = render_card(creature)
         assert img.width == 576
+
+    def test_mana_cost_moves_below_name_when_it_does_not_fit(self):
+        creature = {
+            "name": "Bear",
+            "type": "",
+            "manaCost": "{3}{W}{W}{U}{U}",
+        }
+
+        img = render_card(creature, print_width=384)
+        name_font = _load_font(36, bold=True)
+        name_height = name_font.getbbox("Ay")[3] - name_font.getbbox("Ay")[1]
+        top_right = img.crop((200, 0, img.width, name_height))
+
+        assert top_right.getextrema() == (255, 255)
 
     def test_handles_long_rules_text(self):
         creature = {

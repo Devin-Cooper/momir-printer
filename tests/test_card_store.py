@@ -1,5 +1,20 @@
+import json
+
 import pytest
 from momir.card_store import CardStore
+
+
+class TestCardStoreFromFile:
+
+    def test_reads_utf8_json(self, sample_card_data, tmp_path):
+        sample_card_data["data"]["Tarmogoyf"][0]["text"] = "Creature text with 中文."
+        path = tmp_path / "AtomicCards.json"
+        path.write_text(json.dumps(sample_card_data, ensure_ascii=False), encoding="utf-8")
+
+        store = CardStore.from_file(path)
+
+        tarmogoyf = next(c for c in store._index[2] if c["name"] == "Tarmogoyf")
+        assert tarmogoyf["text"] == "Creature text with 中文."
 
 
 class TestCardStoreFromDict:

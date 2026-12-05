@@ -3,10 +3,8 @@
 import struct
 from PIL import Image, ImageOps
 
-from momir.ble_printer import (
-    PrinterProfile, PROFILE_M02S, PROFILE_M04S,
-    MAX_LINES_PER_BLOCK, pack_image_to_bytes,
-)
+from momir.printer_profiles import PrinterProfile
+from momir.protocols.phomemo_protocol import MAX_LINES_PER_BLOCK, pack_image_to_bytes
 
 
 def render(

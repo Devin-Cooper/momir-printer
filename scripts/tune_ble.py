@@ -12,7 +12,6 @@ Usage:
 """
 
 import asyncio
-import struct
 import sys
 import time
 from pathlib import Path
@@ -23,9 +22,13 @@ from PIL import Image
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from momir.ble_printer import (
-    SERVICE_UUID, WRITE_UUID, NOTIFY_UUID, DEVICE_NAMES,
-    MAX_LINES_PER_BLOCK, PROFILE_M04S, PROFILE_M02S,
-    detect_profile, build_print_commands,
+    DEVICE_NAMES,
+)
+from momir.protocols import detect_profile
+from momir.protocols.phomemo_protocol import (
+    NOTIFY_UUID,
+    WRITE_UUID,
+    build_print_commands,
 )
 from momir.thermal_renderer import render_card
 
