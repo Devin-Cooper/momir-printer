@@ -66,7 +66,7 @@ def generate_test_image(profile, pattern="card"):
 
 
 async def scan_printers():
-    """Scan and list all Phomemo printers."""
+    """Scan and list all printers."""
     print("Scanning for 10 seconds...")
     devices = await BleakScanner.discover(timeout=10)
     found = []

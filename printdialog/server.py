@@ -1,4 +1,4 @@
-"""FastAPI server for the Phomemo Print Dialog."""
+"""FastAPI server for the Print Dialog."""
 
 import hashlib
 import io
@@ -34,7 +34,7 @@ async def lifespan(app: FastAPI):
         await printer.disconnect()
 
 
-app = FastAPI(title="Phomemo Print Dialog", lifespan=lifespan)
+app = FastAPI(title="Print Dialog", lifespan=lifespan)
 
 
 class PreviewRequest(BaseModel):

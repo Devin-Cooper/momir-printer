@@ -1,7 +1,7 @@
 [project]
 name = "momir-printer"
 version = "0.1.0"
-description = "Momir format MTG creature printer for Phomemo M02S"
+description = "Momir format MTG creature printer"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",

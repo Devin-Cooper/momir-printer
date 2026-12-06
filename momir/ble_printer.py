@@ -216,7 +216,7 @@ if __name__ == "__main__":
     async def main():
         if args.scan_only:
             printer = BLEPrinter()
-            print("Scanning for Phomemo printers...")
+            print("Scanning for printers...")
             result = await printer.scan()
             if result:
                 addr, name = result
