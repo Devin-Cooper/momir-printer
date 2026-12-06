@@ -1,12 +1,12 @@
 import type { GattCharacteristic } from './gatt';
+import type {
+  PrinterProfile,
+  SendProfile as PrinterSendProfile,
+} from './profile-types';
 
-export interface SendProfile {
-  chunkSize: number;
-  chunksPerBurst: number;
-  burstDelay: number;
-}
+export type SendProfile = PrinterSendProfile;
 
-export const SEND_PROFILES: Record<'M02' | 'M02S' | 'M04S', SendProfile> = {
+export const SEND_PROFILES: Record<'M02' | 'M02S' | 'M04S', PrinterSendProfile> = {
   M02: { chunkSize: 512, chunksPerBurst: 1, burstDelay: 50 },
   M02S: { chunkSize: 512, chunksPerBurst: 2, burstDelay: 50 },
   M04S: { chunkSize: 205, chunksPerBurst: 3, burstDelay: 50 },
@@ -100,5 +100,47 @@ export async function sendPhomemoData(
       await sleep(profile.burstDelay);
       burstBytes = 0;
     }
+  }
+}
+
+export class PhomemoProtocol {
+  static readonly profiles = {
+    M02: {
+      family: 'M02',
+      printWidth: 384,
+      initCommands: INIT_M02,
+      finishCommands: CMD_FIN_M02,
+      sendProfile: SEND_PROFILES.M02,
+    },
+    M02S: {
+      family: 'M02S',
+      printWidth: 576,
+      initCommands: INIT_M02,
+      finishCommands: CMD_FIN_M02,
+      sendProfile: SEND_PROFILES.M02S,
+    },
+    M04S: {
+      family: 'M04S',
+      printWidth: 1232,
+      initCommands: INIT_M04,
+      finishCommands: FIN_M04,
+      sendProfile: SEND_PROFILES.M04S,
+    },
+  } satisfies Record<string, PrinterProfile>;
+
+  static readonly defaultProfile = {
+    family: 'Unknown',
+    printWidth: 576,
+    initCommands: INIT_M02,
+    finishCommands: CMD_FIN_M02,
+    sendProfile: SEND_PROFILES.M02S,
+  } satisfies PrinterProfile;
+
+  static detectProfile(deviceName: string): PrinterProfile | null {
+    const name = deviceName.toUpperCase();
+    if (name.includes('M04')) return this.profiles.M04S;
+    if (name.includes('M02S') || name.includes('M02 PRO')) return this.profiles.M02S;
+    if (name.includes('T02') || name.includes('M02')) return this.profiles.M02;
+    return null;
   }
 }
