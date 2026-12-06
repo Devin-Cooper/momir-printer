@@ -24,7 +24,9 @@ Phomemo thermal printers with BLE, auto-detected by device name on connect:
 | **M04S** | 1232 dots | 110mm | Landscape (auto-rotated) |
 | **M04AS** | 1232 dots | 110mm | Landscape (auto-rotated) |
 
-All models connect via Bluetooth Low Energy using the same GATT service (`FF00`) and write characteristic (`FF02`). Pair in your OS Bluetooth settings first (code: `0000` or `1234`).
+All models connect via Bluetooth Low Energy using the `FF00` service and `FF02`
+write characteristic. Pair in your OS Bluetooth settings first (code: `0000` or
+`1234`).
 
 ### Printer Protocol Notes
 
@@ -38,6 +40,9 @@ All models connect via Bluetooth Low Energy using the same GATT service (`FF00`)
 The primary version — runs entirely in your browser, no server needed.
 
 **Live at [https://momir.io](https://momir.io)**
+
+GitHub Pages deploys the web app from `web/` on pushes to `main`. Enable
+**Settings → Pages → Build and deployment → GitHub Actions** in the repository.
 
 ### Browser Support
 
@@ -53,21 +58,37 @@ The primary version — runs entirely in your browser, no server needed.
 
 ### Run Locally
 
-```bash
-# Build the card database (requires AtomicCards.json from MTGJSON)
-python scripts/build_creatures.py
+Requires Node.js 22.12 or later and npm. Build `web/creatures.json` first if it
+needs to be regenerated:
 
-# Serve
-cd web && python3 -m http.server 8080
+```bash
+# macOS/Linux (requires AtomicCards.json from MTGJSON)
+python scripts/build_creatures.py
 ```
 
-Open http://localhost:8080 in Chrome. Note: Web Bluetooth requires HTTPS or localhost.
+```powershell
+# Windows (requires AtomicCards.json from MTGJSON)
+py -3.12 scripts/build_creatures.py
+```
+
+Install the web dependencies and start Vite from the repository root:
+
+```shell
+npm --prefix web install
+npm --prefix web run dev
+```
+
+Open the localhost URL printed by Vite in Chrome. Web Bluetooth requires HTTPS or localhost.
+To create and preview a production build, run `npm --prefix web run build` and
+`npm --prefix web run preview`.
 
 ## Python Desktop App
 
 A FastAPI-based version that runs on localhost for desktop use.
 
 ### Setup
+
+**macOS/Linux:**
 
 ```bash
 cd momir-printer
@@ -79,14 +100,38 @@ pip install -e ".[dev]"
 brew install --cask font-dejavu
 ```
 
+**Windows (PowerShell):**
+
+Requires Python 3.12 or later. If `py` is unavailable, install Python from [python.org](https://www.python.org/downloads/windows/) and select **Add Python to PATH** during installation.
+
+```powershell
+cd momir-printer
+py -3.12 -m venv .venv
+
+# Activate for the current PowerShell session
+.\.venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
 ### Card Data
 
 Download `AtomicCards.json` from [MTGJSON](https://mtgjson.com/downloads/all-files/) and place it at `~/Downloads/AtomicCards.json`.
 
 ### Run
 
+**macOS/Linux:**
+
 ```bash
 source .venv/bin/activate
+python -m momir.server
+```
+
+**Windows:**
+
+```bat
+.venv\Scripts\activate.bat
 python -m momir.server
 ```
 
@@ -206,7 +251,7 @@ python -m pytest tests/ -v
 
 ## Tech Stack
 
-- **Web app**: HTML/CSS/JS (no frameworks), Web Bluetooth API, Canvas API
+- **Web app**: TypeScript, Vite, Web Bluetooth API, Canvas API
 - **Python app**: FastAPI, Pillow, bleak, httpx
 - **Card data**: [MTGJSON](https://mtgjson.com) AtomicCards.json (18,000+ creatures)
 - **Card images**: [Scryfall API](https://scryfall.com/docs/api)

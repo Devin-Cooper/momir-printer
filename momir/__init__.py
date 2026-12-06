@@ -1,1 +1,1 @@
-"""Momir Thermal Printer — random MTG creature printer for Phomemo M02S."""
+"""Momir Thermal Printer — random MTG creature printer."""

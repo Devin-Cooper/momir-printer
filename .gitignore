@@ -209,3 +209,7 @@ __marimo__/
 # Debug output
 debug_*.png
 debug_*.bin
+
+# Web app dependencies
+web/node_modules/
+web/dist/

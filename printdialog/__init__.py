@@ -1,1 +1,1 @@
-"""Phomemo Print Dialog — general-purpose thermal printer utility."""
+"""Print Dialog — general-purpose thermal printer utility."""

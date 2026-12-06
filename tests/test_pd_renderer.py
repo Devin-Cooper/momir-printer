@@ -5,7 +5,11 @@ from printdialog.renderer import (
     render, build_init_commands, build_feed_commands,
     build_raster_commands,
 )
-from momir.ble_printer import PROFILE_M02S, PROFILE_M04S, MAX_LINES_PER_BLOCK
+from momir.protocols.phomemo_protocol import (
+    MAX_LINES_PER_BLOCK,
+    PROFILE_M02S,
+    PROFILE_M04S,
+)
 
 
 @pytest.fixture
