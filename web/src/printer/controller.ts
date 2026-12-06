@@ -1,16 +1,14 @@
-import { canvasToPackedBytes, prepareForPrinter, renderCardToCanvas } from '../renderer';
+import { prepareForPrinter, renderCardToCanvas } from '../renderer';
 import { scryfallImageUrl } from '../cardData';
 import type { AppSettings, Creature, PrinterState } from '../types';
-import type {
-  GattCharacteristic,
-  WebBluetoothApi,
-  WebBluetoothDevice,
-} from './gatt';
-import { buildPrintCommands, POST_PRINT_DELAY, sendPhomemoData } from './phomemo';
-import { detectPrinterProfile, type PrinterProfile } from './profiles';
-
-const SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
-const WRITE_UUID = '0000ff02-0000-1000-8000-00805f9b34fb';
+import type { WebBluetoothApi, WebBluetoothDevice } from './gatt';
+import type { PrinterProtocol } from './profile-types';
+import {
+  createPrinterProtocol,
+  DEVICE_NAME_FILTERS,
+  OPTIONAL_SERVICES,
+  type PrinterProfile,
+} from './profiles';
 
 export interface PrinterCallbacks {
   onMessage(message: string): void;
@@ -29,8 +27,7 @@ function getErrorMessage(error: unknown): string {
 export class PrinterController {
   private currentState: PrinterState = 'disconnected';
   private device: WebBluetoothDevice | null = null;
-  private characteristic: GattCharacteristic | null = null;
-  private writeWithoutResponse = true;
+  private protocol: PrinterProtocol | null = null;
   private profile: PrinterProfile | null = null;
 
   constructor(private readonly callbacks: PrinterCallbacks) {}
@@ -45,7 +42,9 @@ export class PrinterController {
   }
 
   private readonly handleDisconnect = (): void => {
-    this.characteristic = null;
+    this.protocol?.handleDisconnect();
+    this.protocol = null;
+    this.profile = null;
     this.setState('disconnected');
     this.callbacks.onMessage('Printer disconnected');
   };
@@ -61,13 +60,8 @@ export class PrinterController {
     this.callbacks.onMessage('Connecting...');
     try {
       const device = await bluetooth.requestDevice({
-        filters: [
-          { namePrefix: 'Mr.in_' },
-          { namePrefix: 'M04' },
-          { namePrefix: 'M02' },
-          { namePrefix: 'T02' },
-        ],
-        optionalServices: [SERVICE_UUID],
+        filters: DEVICE_NAME_FILTERS,
+        optionalServices: OPTIONAL_SERVICES,
       });
       this.device = device;
       device.addEventListener('gattserverdisconnected', this.handleDisconnect);
@@ -75,30 +69,35 @@ export class PrinterController {
       const server = await device.gatt?.connect();
       if (!server) throw new Error('The printer does not provide a GATT server');
 
-      const profile = detectPrinterProfile(device.name ?? '');
+      const { profile, protocol } = createPrinterProtocol(device.name ?? '');
       this.profile = profile;
-      const service = await server.getPrimaryService(SERVICE_UUID);
-      const characteristic = await service.getCharacteristic(WRITE_UUID);
-      this.writeWithoutResponse = characteristic.properties.writeWithoutResponse;
-      if (!this.writeWithoutResponse && !characteristic.properties.write) {
-        throw new Error('Printer characteristic does not support writes');
-      }
-      this.characteristic = characteristic;
+      this.protocol = protocol;
+      await protocol.connect(server, device.name ?? 'printer');
 
       this.setState('ready');
       this.callbacks.onMessage(
         `Connected to ${device.name ?? 'printer'} (${profile.family}, ${profile.printWidth} dots)`,
       );
     } catch (error) {
-      this.characteristic = null;
+      if (this.protocol) {
+        try {
+          await this.protocol.disconnect();
+        } catch (cleanupError) {
+          console.warn('Failed to clean up printer protocol after connection error:', cleanupError);
+        }
+      }
+      this.protocol = null;
+      this.profile = null;
       this.setState('disconnected');
       this.callbacks.onMessage(`Connection failed: ${getErrorMessage(error)}`);
     }
   }
 
   async printCard(card: Creature, settings: AppSettings): Promise<void> {
-    if (this.currentState !== 'ready' || !this.characteristic) return;
-    if (!this.profile) throw new Error('Printer profile is not available');
+    const protocol = this.protocol;
+    const profile = this.profile;
+    if (this.currentState !== 'ready' || !protocol) return;
+    if (!profile) throw new Error('Printer profile is not available');
 
     this.setState('printing');
     this.callbacks.onMessage('Printing...');
@@ -116,30 +115,9 @@ export class PrinterController {
       }
 
       const rendered = renderCardToCanvas(card, artImage);
-      const canvas = prepareForPrinter(rendered, this.profile.printWidth);
-      const characteristic = this.characteristic;
-      const sendProfile = this.profile.sendProfile;
-      if (!characteristic || !sendProfile) {
-        throw new Error('Phomemo printer connection is not ready');
-      }
+      const canvas = prepareForPrinter(rendered, profile.printWidth);
       printStage = 'sending printer data';
-      const bytesPerLine = canvas.width / 8;
-      const packed = canvasToPackedBytes(canvas);
-      const commands = buildPrintCommands(
-        packed,
-        canvas.height,
-        bytesPerLine,
-        this.profile.initCommands,
-        this.profile.finishCommands,
-      );
-      await sendPhomemoData(
-        characteristic,
-        commands,
-        sendProfile,
-        this.writeWithoutResponse,
-        this.device?.name ?? 'printer',
-      );
-      await new Promise(resolve => setTimeout(resolve, POST_PRINT_DELAY));
+      await protocol.printImage(canvas);
 
       this.setState('ready');
       this.callbacks.onMessage(`Printed: ${card.n}`);
@@ -148,7 +126,13 @@ export class PrinterController {
         `Print failed during ${printStage} for ${this.device?.name ?? 'printer'}`,
         error,
       );
-      this.characteristic = null;
+      try {
+        await protocol.disconnect();
+      } catch (cleanupError) {
+        console.warn('Failed to clean up printer protocol after print error:', cleanupError);
+      }
+      if (this.protocol === protocol) this.protocol = null;
+      this.profile = null;
       this.setState('disconnected');
       this.callbacks.onMessage(`Print failed during ${printStage}: ${getErrorMessage(error)}`);
     }

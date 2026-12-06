@@ -1,6 +1,8 @@
-import type { GattCharacteristic } from './gatt';
+import { canvasToPackedBytes } from '../renderer';
+import type { GattCharacteristic, GattServer } from './gatt';
 import type {
   PrinterProfile,
+  PrinterProtocol,
   SendProfile as PrinterSendProfile,
 } from './profile-types';
 
@@ -12,6 +14,8 @@ export const SEND_PROFILES: Record<'M02' | 'M02S' | 'M04S', PrinterSendProfile> 
   M04S: { chunkSize: 205, chunksPerBurst: 3, burstDelay: 50 },
 };
 
+const SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
+const WRITE_UUID = '0000ff02-0000-1000-8000-00805f9b34fb';
 const MAX_LINES_PER_BLOCK = 255;
 export const POST_PRINT_DELAY = 2000;
 
@@ -103,7 +107,7 @@ export async function sendPhomemoData(
   }
 }
 
-export class PhomemoProtocol {
+export class PhomemoProtocol implements PrinterProtocol {
   static readonly profiles = {
     M02: {
       family: 'M02',
@@ -128,6 +132,9 @@ export class PhomemoProtocol {
     },
   } satisfies Record<string, PrinterProfile>;
 
+  static readonly deviceNamePrefixes = ['Mr.in_', 'M04', 'M02', 'T02'] as const;
+  static readonly optionalServices = [SERVICE_UUID] as const;
+
   static readonly defaultProfile = {
     family: 'Unknown',
     printWidth: 576,
@@ -136,11 +143,68 @@ export class PhomemoProtocol {
     sendProfile: SEND_PROFILES.M02S,
   } satisfies PrinterProfile;
 
+  private characteristic: GattCharacteristic | null = null;
+  private writeWithoutResponse = true;
+  private deviceName = 'printer';
+
+  constructor(readonly profile: PrinterProfile) {}
+
   static detectProfile(deviceName: string): PrinterProfile | null {
     const name = deviceName.toUpperCase();
     if (name.includes('M04')) return this.profiles.M04S;
     if (name.includes('M02S') || name.includes('M02 PRO')) return this.profiles.M02S;
     if (name.includes('T02') || name.includes('M02')) return this.profiles.M02;
     return null;
+  }
+
+  static createProtocol(profile: PrinterProfile): PhomemoProtocol {
+    return new PhomemoProtocol(profile);
+  }
+
+  async connect(server: GattServer, deviceName: string): Promise<void> {
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    const characteristic = await service.getCharacteristic(WRITE_UUID);
+    const writeWithoutResponse = characteristic.properties.writeWithoutResponse;
+    if (!writeWithoutResponse && !characteristic.properties.write) {
+      throw new Error('Printer characteristic does not support writes');
+    }
+
+    this.characteristic = characteristic;
+    this.writeWithoutResponse = writeWithoutResponse;
+    this.deviceName = deviceName;
+  }
+
+  async disconnect(): Promise<void> {
+    this.characteristic = null;
+  }
+
+  handleDisconnect(): void {
+    this.characteristic = null;
+  }
+
+  async printImage(image: HTMLCanvasElement): Promise<void> {
+    const characteristic = this.characteristic;
+    const sendProfile = this.profile.sendProfile;
+    if (!characteristic || !sendProfile) {
+      throw new Error('Phomemo printer connection is not ready');
+    }
+
+    const bytesPerLine = image.width / 8;
+    const packed = canvasToPackedBytes(image);
+    const commands = buildPrintCommands(
+      packed,
+      image.height,
+      bytesPerLine,
+      this.profile.initCommands,
+      this.profile.finishCommands,
+    );
+    await sendPhomemoData(
+      characteristic,
+      commands,
+      sendProfile,
+      this.writeWithoutResponse,
+      this.deviceName,
+    );
+    await new Promise(resolve => setTimeout(resolve, POST_PRINT_DELAY));
   }
 }
